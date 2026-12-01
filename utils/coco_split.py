@@ -1,49 +1,53 @@
-import os
 import json
-import funcy
+import os
+
 from sklearn.model_selection import train_test_split
 
+
 def save_coco(file, info, licenses, images, annotations, categories):
-    with open(file, 'wt', encoding='UTF-8') as coco:
-        json.dump({ 'info': info, 'licenses': licenses, 'images': images, 
-            'annotations': annotations, 'categories': categories}, coco, indent=2, sort_keys=True)
+    data = {
+        "info": info,
+        "licenses": licenses,
+        "images": images,
+        "annotations": annotations,
+        "categories": categories,
+    }
+    with open(file, "wt", encoding="UTF-8") as coco:
+        json.dump(data, coco, indent=2, sort_keys=True)
+
 
 def filter_annotations(annotations, images):
-    image_ids = funcy.lmap(lambda i: int(i['id']), images)
-    return funcy.lfilter(lambda a: int(a['image_id']) in image_ids, annotations)
+    image_ids = {int(image["id"]) for image in images}
+    return [annotation for annotation in annotations if int(annotation["image_id"]) in image_ids]
 
 
 def filter_images(images, annotations):
-
-    annotation_ids = funcy.lmap(lambda i: int(i['image_id']), annotations)
-
-    return funcy.lfilter(lambda a: int(a['id']) in annotation_ids, images)
+    annotated_ids = {int(annotation["image_id"]) for annotation in annotations}
+    return [image for image in images if int(image["id"]) in annotated_ids]
 
 
 def train_val_split(json_path, save_root, split=0.8):
+    with open(json_path, "rt", encoding="UTF-8") as annotations_file:
+        coco = json.load(annotations_file)
 
-    with open(json_path, 'rt', encoding='UTF-8') as annotations:
-        coco = json.load(annotations)
-        info = coco['info']
-        licenses = coco['licenses']
-        images = coco['images']
-        annotations = coco['annotations']
-        categories = coco['categories']
+    annotations = coco["annotations"]
+    images = filter_images(coco["images"], annotations)
+    train_images, val_images = train_test_split(images, train_size=split)
+    train_annotations = filter_annotations(annotations, train_images)
+    val_annotations = filter_annotations(annotations, val_images)
 
-        images_with_annotations = funcy.lmap(lambda a: int(a['image_id']), annotations)
+    for filename, subset_images, subset_annotations in (
+        ("train.json", train_images, train_annotations),
+        ("val.json", val_images, val_annotations),
+    ):
+        save_coco(
+            os.path.join(save_root, filename),
+            coco["info"],
+            coco["licenses"],
+            subset_images,
+            subset_annotations,
+            coco["categories"],
+        )
 
-        images = funcy.lremove(lambda i: i['id'] not in images_with_annotations, images)
-
-        X_train, X_test = train_test_split(images, train_size=split)
-
-        anns_train = filter_annotations(annotations, X_train)
-        anns_test  = filter_annotations(annotations, X_test)
-        
-        train_path = os.path.join(save_root, "train.json")
-        val_path = os.path.join(save_root, "val.json")
-        save_coco(train_path, info, licenses, X_train, anns_train, categories)
-        save_coco(val_path, info, licenses, X_test, anns_test, categories)
-
-        print("Saved {} entries in {} and {} in {}".format(len(anns_train), "train.json", len(anns_test), "val.json"))
-        
-    return len(anns_train)
+    print(f"Saved {len(train_annotations)} entries in train.json and {len(val_annotations)} in val.json")
+    return len(train_annotations)
