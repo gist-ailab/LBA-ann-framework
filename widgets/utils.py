@@ -6,12 +6,6 @@ from math import sqrt
 def distance(p):
     return sqrt(p.x() * p.x() + p.y() * p.y())
 
-def img_qt_to_arr(img_qt):
-    w, h, d = img_qt.size().width(), img_qt.size().height(), img_qt.depth()
-    bytes_ = img_qt.bits().asstring(w * h * d // 8)
-    img_arr = np.frombuffer(bytes_, dtype=np.uint8).reshape((h, w, d // 8))
-    return img_arr
-
 def img_pil_to_data(img_pil):
     f = io.BytesIO()
     img_pil.save(f, format="PNG")
@@ -38,22 +32,12 @@ def distancetoline(point, line):
 
 
 def find_box_coordinates(box):
-    # Extract x and y coordinates from the input array
-    x_values = [point[0] for point in box]
-    y_values = [point[1] for point in box]
-    
-    # Find xmin, ymin, xmax, ymax
-    xmin = min(x_values)
-    ymin = min(y_values)
-    xmax = max(x_values)
-    ymax = max(y_values)
-    
-    return [xmin, ymin, xmax, ymax]
+    x_values, y_values = zip(*((point[0], point[1]) for point in box))
+    return [min(x_values), min(y_values), max(x_values), max(y_values)]
+
 
 def img_qt_to_arr(img_qt):
     w, h, d = img_qt.size().width(), img_qt.size().height(), img_qt.depth()
-    bytes_ = img_qt.bits().tobytes()  # Use tobytes() instead of asstring()
-    img_arr = np.frombuffer(bytes_, dtype=np.uint8).reshape((h, w, d // 8))
-    img_arr = img_arr[:,:, :3]
-
-    return img_arr.copy()
+    pixels = img_qt.bits().tobytes()
+    image = np.frombuffer(pixels, dtype=np.uint8).reshape((h, w, d // 8))
+    return image[:, :, :3].copy()
